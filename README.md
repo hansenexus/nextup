@@ -8,9 +8,9 @@ an internal page, a public JSON feed, a React component and a web component.
 ```yaml
 schema: 1
 meta:
-  project: dev-empire
-  repo: hansenexus/dev-empire
-  title: dev-empire
+  project: garage-sim
+  repo: example/garage-sim
+  title: Garage Sim
   version: 3
   updated: 2026-09-07
   public: false
@@ -38,7 +38,7 @@ milestones:
     phase: P1
     status: planned
     date: 2026-12-15
-    source: { kind: decision, ref: dec_2026-09-01_playtest, by: lennard, at: 2026-09-01 }
+    source: { kind: decision, ref: playtest-go, by: owner, at: 2026-09-01 }
 ```
 
 ## The three rules
@@ -64,21 +64,25 @@ that cannot be resolved (`../outside`) is dropped and `validate` warns (V15).
 
 ## Commands
 
-Run it with `npx @hansenexus/nextup <command>` (node ≥ 20) or
+Run it with `npx @hansenexus/nextup <command>` (node ≥ 22) or
 `bunx --bun @hansenexus/nextup <command>` (bun only, no node). Docs:
 [nextup.hansenexus.dev](https://nextup.hansenexus.dev).
 
 ```
-nextup init --pages                         scaffold roadmap.yaml (+ Pages workflow)
+nextup init [--pages]                       scaffold roadmap.yaml (+ Pages workflow)
 nextup validate [--live]                    check the file; --live checks issue links too
 nextup status [--json] [--fleet-state p]    roll status up from GitHub
 nextup next                                 what is dispatchable now
 nextup dispatch <item> [--apply]            open issues for an item's tasks (dry run first)
 nextup build --audience public --site       roadmap.public.json + static page
 nextup build --audience internal --out d    roadmap.internal.json (refuses pages-like dirs)
-nextup serve [--static dir]                 loopback dev server
+nextup build --check                        exit 1 when existing output differs
+nextup serve [--port 4177] [--static dir]   loopback dev server; /harness previews every view
 nextup mcp                                  read-only MCP server (stdio)
 ```
+
+`nextup --help` lists every flag. `--no-github` (or `NEXTUP_NO_GH=1`) makes a
+run hermetic.
 
 Exit codes: `0` ok · `1` validation error or drift · `2` usage · `3` GitHub
 unavailable · `4` refused precondition. Token: `NEXTUP_GITHUB_TOKEN`,
@@ -142,11 +146,39 @@ the nearest `roadmap.yaml`) writes flat.
 
 ## Development
 
+Needs bun ≥ 1.2 and node ≥ 22 (the built CLI must start under plain node).
+
 ```
 bun install --frozen-lockfile
-bun run lint && bun run typecheck && bun run test
-bun run build          # dist/cli.js, dist/index.js, dist/react, dist/wc
-bun run schema:gen     # regenerate schema/roadmap.schema.json
+bun run lint           # biome check .
+bun run typecheck      # tsc over tsconfig.json, tsconfig.react.json, tsconfig.wc.json
+bun run test           # builds dist/wc + dist/react, then vitest
+bun run build          # dist/: cli + barrel, react, wc (+ iife), .d.ts
+bun run schema:gen     # regenerate schema/roadmap.schema.json (drift-tested)
+bun cli.ts <command>   # run the CLI from source
 ```
+
+Layout: flat at the root, one module per concern with its test beside it
+(`<module>.test.ts`). `ui-react/` is the React component, `wc/` the web
+component, `schema/` the generated JSON Schema, `template/` and
+`site-template/` what `init` and `build --site` copy out (all three ship in the npm tarball), `examples/`
+sample roadmaps (checked by `examples.test.ts`), `fixtures/` test data,
+`scripts/` build helpers, `site/` the docs site.
+
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and test; packs the
+tarball and drives `init → validate → build` through the installed CLI; starts
+`dist/cli.js` under node; lints the workflows with zizmor and actionlint.
+`CI Result` aggregates all of them and is the one required check.
+
+## Releases and docs site
+
+- **npm**: bump `version` in `package.json`, merge, push a `v<version>` tag.
+  `release.yml` checks that tag and version agree, runs the gates, publishes
+  with provenance over npm Trusted Publishing (no token) and creates the
+  GitHub release. A manual run (`workflow_dispatch`) is a dry run by default.
+- **Docs** ([nextup.hansenexus.dev](https://nextup.hansenexus.dev)): Astro
+  Starlight in `site/`. `pages.yml` builds it on PRs that touch `site/**` and
+  deploys to GitHub Pages on merge to `main`. Locally:
+  `cd site && bun install --frozen-lockfile && bun run dev`.
 
 MIT © hansenexus GmbH

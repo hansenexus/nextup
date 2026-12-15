@@ -9,18 +9,37 @@ is what is not obvious from it, plus the parts that must not be "improved".
 bun install --frozen-lockfile   # bun ≥ 1.2; lockfile committed
 bun run lint                    # biome check .
 bun run typecheck               # three tsconfigs: core, ui-react, wc
-bun run test                    # build:wc, then vitest (build.test.ts needs the wc bundle)
+bun run test                    # build:wc + build:react, then vitest (tests read the bundles)
 bun run build                   # dist/: cli + barrel (node), react, wc (+iife), .d.ts
 bun run schema:gen              # schema/roadmap.schema.json — drift-tested
+bun cli.ts serve --port "$(bash scripts/dev-port.sh)"   # in a worktree: never the default 4177
 ```
 
-`lint`, `typecheck`, `test` are CI's `check` job. CI also packs the tarball and
-drives `init → validate → build --site` through the INSTALLED cli, and starts
-`dist/cli.js` under plain node. Anything Bun-only fails there.
+Before a PR: `lint`, `typecheck`, `test`, `build`, then `node dist/cli.js
+--help`. That is what CI runs: `check` (lint, typecheck, test), `tarball`
+(pack, install into a scratch consumer, drive `init → validate → build --site`
+through the INSTALLED cli — a file missing from `files` in `package.json` only
+fails here), `dist` (bundled cli under plain node; anything Bun-only fails
+there), `workflow-policy` (zizmor + actionlint). `CI Result` is the one
+required check. `pages.yml` (docs site in `site/`) is separate on purpose.
+
+## Release and deploy
+
+- npm only, from CI: bump `version` in `package.json`, merge, push tag
+  `v<version>`. `release.yml` refuses a tag that disagrees with `package.json`.
+- Publishing is npm Trusted Publishing (OIDC, provenance, no token). The
+  trusted publisher names the workflow file: renaming `release.yml` or moving
+  the job breaks publishing. The header of `release.yml` has the details.
+- The docs site deploys from `site/` on merge to `main` via `pages.yml`; the
+  custom domain is set in the repo's Pages settings, not by a `CNAME` file.
+
+This repo is public: no internal hostnames, mesh IPs, private repo names or
+links, client names or secrets in code, docs, fixtures or examples.
 
 ## Layout
 
-Flat at the root, one module per concern, tests beside as `<module>.test.ts`.
+Flat at the root, one module per concern, tests beside as `<module>.test.ts`
+(the README has the folder map).
 Three source trees have their own tsconfig because they need different libs:
 `ui-react/` (React, `dist/react`), `wc/` (custom element, `dist/wc`), everything
 else (node). The React source dir is NOT called `react/` on purpose — Bun and
